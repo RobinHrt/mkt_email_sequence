@@ -1,0 +1,198 @@
+domain = "mkt_email_sequence"
+description = "Architects a structured email nurture sequence from campaign goal, audience segment, content asset, and brand guidelines. Designs the sequence arc first, then generates each email with awareness of its position in the sequence, producing A/B subject lines and structured CTAs."
+main_pipe = "build_email_sequence"
+
+# --- Concepts ---
+
+[concept.SequenceArchitecture]
+description = "High-level design of the email sequence arc, narrative progression, and conversion strategy"
+
+[concept.SequenceArchitecture.structure]
+sequence_name = { type = "text", description = "Name of the email sequence", required = true }
+trigger_event = { type = "text", description = "Event that triggers the sequence (e.g., whitepaper download)", required = true }
+audience_segment = { type = "text", description = "Target audience segment", required = true }
+total_emails = { type = "integer", description = "Total number of emails in the sequence", required = true }
+narrative_arc = { type = "text", description = "The story that unfolds across the emails — how each builds on the previous", required = true }
+conversion_goal = { type = "text", description = "The final action the sequence drives toward", required = true }
+email_schedule = { type = "text", description = "Send timing for each email (Day 0, Day 3, Day 7, etc.)", required = true }
+
+[concept.EmailDraft]
+description = "A single email in the nurture sequence"
+
+[concept.EmailDraft.structure]
+email_number = { type = "integer", description = "Position in the sequence (1, 2, 3...)", required = true }
+send_day = { type = "text", description = "Day to send (e.g., Day 0, Day 3)", required = true }
+purpose = { choices = ["introduce", "educate", "build_credibility", "create_urgency", "convert"], description = "Purpose of this email in the sequence", required = true }
+subject_line_primary = { type = "text", description = "Primary subject line", required = true }
+subject_line_variant_a = { type = "text", description = "A/B test variant A subject line", required = true }
+subject_line_variant_b = { type = "text", description = "A/B test variant B subject line", required = true }
+preview_text = { type = "text", description = "Preview text, 40-90 characters, complements subject line", required = true }
+hook = { type = "text", description = "First sentence — the hook that gets them to read", required = true }
+value_content = { type = "text", description = "Core content — the value this email delivers", required = true }
+proof = { type = "text", description = "Social proof, statistic, or example", required = true }
+cta_text = { type = "text", description = "Call to action text", required = true }
+cta_type = { choices = ["content_download", "meeting_book", "free_trial", "purchase", "event_registration"], description = "Type of CTA", required = true }
+personalization_tokens = { type = "text", description = "Personalization tokens to use (e.g., first name, company, role)" }
+fallback_if_unopened = { type = "text", description = "Alternative approach if recipient did not open previous email" }
+
+[concept.EmailSequence]
+description = "Complete email nurture sequence with all emails and testing plan"
+
+[concept.EmailSequence.structure]
+sequence_name = { type = "text", description = "Name of the sequence", required = true }
+trigger_event = { type = "text", description = "Trigger event", required = true }
+total_emails = { type = "integer", description = "Total emails in sequence", required = true }
+narrative_arc = { type = "text", description = "Overall narrative arc description", required = true }
+conversion_goal = { type = "text", description = "Final conversion goal", required = true }
+all_emails_summary = { type = "text", description = "Summary of all emails with subject lines and purposes", required = true }
+subject_line_testing_plan = { type = "text", description = "Plan for A/B testing subject lines across the sequence" }
+expected_benchmarks = { type = "text", description = "Expected open rates and click rates by email position" }
+segment_adjustments = { type = "text", description = "Adjustments if targeting multiple personas" }
+
+# --- Pipes ---
+
+[pipe.design_sequence_arc]
+type = "PipeLLM"
+description = "Design the high-level sequence architecture and narrative arc"
+inputs = { campaign_goal = "Text", audience_segment = "Text", content_asset = "Text", brand_guidelines = "Text" }
+output = "SequenceArchitecture"
+model = "$engineering-structured"
+prompt = """You are a demand generation strategist designing an email nurture sequence.
+
+Campaign Goal:
+@campaign_goal
+
+Audience Segment:
+@audience_segment
+
+Content Asset (trigger):
+@content_asset
+
+Brand Guidelines:
+@brand_guidelines
+
+Design the sequence architecture:
+
+1. **Sequence name**: A clear internal name for this sequence.
+
+2. **Trigger event**: What action triggers this sequence?
+
+3. **Total emails**: How many emails should this sequence have? (typically 4-7 for a nurture sequence)
+
+4. **Narrative arc**: Describe how the story unfolds across emails. Email 1 should not try to sell. Each email should build on the previous. The progression should be: introduce → educate → build credibility → create urgency → convert.
+
+5. **Conversion goal**: What specific action does the sequence drive toward?
+
+6. **Email schedule**: When does each email send? Consider: Day 0 (trigger), then spacing that maintains momentum without fatigue. Typical: Day 0, Day 3, Day 7, Day 14, Day 21.
+
+Design for engagement progression, not just information delivery."""
+
+[pipe.generate_single_email]
+type = "PipeLLM"
+description = "Generate a single email based on its position in the sequence"
+inputs = { sequence_arc = "SequenceArchitecture", email_position = "Text", brand_guidelines = "Text" }
+output = "EmailDraft"
+model = "$writing-creative"
+prompt = """You are an email copywriter creating one email in a nurture sequence.
+
+Sequence Architecture:
+@sequence_arc
+
+This Email's Position and Purpose:
+@email_position
+
+Brand Guidelines:
+@brand_guidelines
+
+Write this email with full awareness of its position in the sequence:
+
+1. **Identification**: Email number and send day.
+
+2. **Purpose**: Select the purpose based on position: introduce, educate, build_credibility, create_urgency, or convert.
+
+3. **Subject lines**: Write 3 subject lines:
+   - Primary: The best subject line
+   - Variant A: Different angle for A/B testing
+   - Variant B: Different emotion or approach for A/B testing
+   Subject lines should be under 50 characters, create curiosity, and avoid spam triggers.
+
+4. **Preview text**: 40-90 characters that complement (not repeat) the subject line.
+
+5. **Email body**:
+   - Hook: First sentence that earns the next sentence. No "I hope this email finds you well."
+   - Value: The core content this email delivers. Each email should provide standalone value.
+   - Proof: One social proof element, statistic, or concrete example.
+   - CTA: Single, clear call to action. Choose the type: content_download, meeting_book, free_trial, purchase, or event_registration.
+
+6. **Personalization**: Which tokens to use and where.
+
+7. **Fallback**: If the recipient didn't open the previous email, what changes?
+
+Write in brand voice. Every email should be worth reading even if the recipient never converts."""
+
+[pipe.generate_all_emails]
+type = "PipeBatch"
+description = "Generate all emails in the sequence in parallel"
+inputs = { email_positions = "Text[]", sequence_arc = "SequenceArchitecture", brand_guidelines = "Text" }
+output = "EmailDraft[]"
+branch_pipe_code = "generate_single_email"
+input_list_name = "email_positions"
+input_item_name = "email_position"
+
+[pipe.compile_email_sequence]
+type = "PipeLLM"
+description = "Compile the complete email sequence with testing plan"
+inputs = { sequence_arc = "SequenceArchitecture", email_drafts = "EmailDraft[]" }
+output = "EmailSequence"
+model = "$engineering-structured"
+prompt = """You are compiling the final email sequence package.
+
+Sequence Architecture:
+@sequence_arc
+
+Individual Email Drafts:
+@email_drafts
+
+Compile the complete email sequence:
+
+1. **Sequence identification**: Name, trigger, total emails, narrative arc, conversion goal.
+
+2. **All emails summary**: For each email, list: number, send day, purpose, primary subject line, CTA type. This gives a quick overview of the full sequence.
+
+3. **Subject line testing plan**: Recommend which subject line variants to test first. Which email position is most important to optimize? Suggest a testing sequence.
+
+4. **Expected benchmarks**: What open rates and click rates should we expect by email position? (Typical: Email 1 highest open rate, declining; click rates should increase as the audience self-selects.)
+
+5. **Segment adjustments**: If this sequence will be sent to multiple personas, what should change? Different subject lines? Different proof points? Different CTAs?
+
+Ensure the sequence tells a coherent story and each email builds on the previous."""
+
+[pipe.prepare_email_positions]
+type = "PipeLLM"
+description = "Prepare the list of email positions from the sequence architecture"
+inputs = { sequence_arc = "SequenceArchitecture" }
+output = "Text[]"
+model = "$quick-reasoning"
+prompt = """Given this email sequence architecture:
+
+@sequence_arc
+
+Generate a list of email position descriptions. For each email in the sequence, create a brief description that includes:
+- The email number (1, 2, 3, etc.)
+- The send day (Day 0, Day 3, etc.)
+- The purpose at this position in the arc (introduce, educate, build_credibility, create_urgency, convert)
+- Key content focus for this position
+
+Create one entry per email in the sequence. The total number should match the total_emails field."""
+
+[pipe.build_email_sequence]
+type = "PipeSequence"
+description = "Design sequence arc, generate all emails, and compile the sequence"
+inputs = { campaign_goal = "Text", audience_segment = "Text", content_asset = "Text", brand_guidelines = "Text" }
+output = "EmailSequence"
+steps = [
+    { pipe = "design_sequence_arc", result = "sequence_arc" },
+    { pipe = "prepare_email_positions", result = "email_positions" },
+    { pipe = "generate_all_emails", result = "email_drafts" },
+    { pipe = "compile_email_sequence", result = "email_sequence" },
+]

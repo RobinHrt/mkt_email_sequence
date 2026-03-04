@@ -1,0 +1,11 @@
+[package]
+name = "email_sequence"
+address = "github.com/RobinHrt/mkt_email_sequence"
+version = "1.0.0"
+description = "Email Sequence Builder: architects nurture sequences with A/B subject lines"
+license = "MIT"
+mthds_version = ">=1.0.0"
+main_pipe = "build_email_sequence"
+
+[exports.mkt_email_sequence]
+pipes = ["build_email_sequence", "design_sequence_arc", "generate_single_email", "generate_all_emails", "compile_email_sequence", "prepare_email_positions"]
